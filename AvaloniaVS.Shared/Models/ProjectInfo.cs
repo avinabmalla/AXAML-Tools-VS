@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using EnvDTE;
 
 namespace AvaloniaVS.Models
@@ -19,6 +20,11 @@ namespace AvaloniaVS.Models
         /// Gets or sets a value indicating whether the project is a startup project.
         /// </summary>
         public bool IsStartupProject { get; set; }
+
+        /// <summary>
+        /// Gets a value indicating whether the project is a unit test project.
+        /// </summary>
+        public bool IsTestProject => Outputs?.Any(x => x.IsTestProject) ?? false;
 
         /// <summary>
         /// Gets or sets the project name.

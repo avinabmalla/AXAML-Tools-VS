@@ -460,9 +460,11 @@ namespace AvaloniaVS.Views
 
                 var oldSelectedTarget = SelectedTarget;
 
+                // Prefer the project that owns the XAML. Test projects go last: their generated
+                // entry point has no BuildAvaloniaApp method, so they usually can't host a preview.
                 Targets = (from project in projects
                            where IsValidTarget(project)
-                           orderby project.Project != project, !project.IsStartupProject, project.Name
+                           orderby project.Project != _project, project.IsTestProject, !project.IsStartupProject, project.Name
                            from output in project.Outputs
                            where IsValidOutput(output)
                            select new DesignerRunTarget

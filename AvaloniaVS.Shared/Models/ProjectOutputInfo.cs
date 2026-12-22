@@ -35,6 +35,11 @@ namespace AvaloniaVS.Models
         public string HostApp { get; }
 
         /// <summary>
+        /// Gets a value indicating whether MSBuild's IsTestProject property is set.
+        /// </summary>
+        public bool IsTestProject { get; }
+
+        /// <summary>
         /// Gets a value indicating whether the target framework is .NET Framework.
         /// </summary>
         public bool IsNetFramework => FrameworkInfoUtils.IsNetFramework(TargetFrameworkIdentifier);
@@ -50,7 +55,7 @@ namespace AvaloniaVS.Models
         public bool IsNetStandard => FrameworkInfoUtils.IsNetStandard(TargetFrameworkIdentifier);
 
         public ProjectOutputInfo(
-            string targetAssembly, string targetFramework, string targetFrameworkIdentifier, string hostApp, string runtimeIdentifier, string targetPlatformIdentifier)
+            string targetAssembly, string targetFramework, string targetFrameworkIdentifier, string hostApp, string runtimeIdentifier, string targetPlatformIdentifier, bool isTestProject)
         {
             TargetAssembly = targetAssembly;
             TargetFramework = targetFramework;
@@ -58,6 +63,7 @@ namespace AvaloniaVS.Models
             HostApp = hostApp;
             RuntimeIdentifier = runtimeIdentifier;
             TargetPlatformIdentifier = targetPlatformIdentifier;
+            IsTestProject = isTestProject;
         }
     }
 }

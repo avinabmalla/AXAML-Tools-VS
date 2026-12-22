@@ -249,7 +249,12 @@ namespace AvaloniaVS.Services
                         var tpi = GetFrameworkInfo(loaded, msbuildProperties, "TargetPlatformIdentifier");
                         var hostApp = FrameworkInfoUtils.IsNetFramework(tfi) ? hostAppNetFx : hostAppNetCore;
 
-                        alternatives[tf] = new ProjectOutputInfo(targetPath, tf, tfi, hostApp, rid, tpi);
+                        var isTestProject = string.Equals(
+                            GetMsBuildProperty(msbuildProperties, "IsTestProject"),
+                            "true",
+                            StringComparison.OrdinalIgnoreCase);
+
+                        alternatives[tf] = new ProjectOutputInfo(targetPath, tf, tfi, hostApp, rid, tpi, isTestProject);
                     }
                 }
             }
