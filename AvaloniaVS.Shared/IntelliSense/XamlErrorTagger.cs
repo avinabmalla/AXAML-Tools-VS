@@ -22,7 +22,9 @@ namespace AvaloniaVS.IntelliSense
         private readonly ITextStructureNavigator _navigator;
         private readonly string _projectName;
         private readonly string _path;
+        private readonly ITableManager _tableManager;
         private PreviewerProcess _process;
+        private bool _disposed;
         private ExceptionDetails _error;
         private TagSpan<IErrorTag> _tagSpan;
         private ITableDataSink _sink;
@@ -47,8 +49,8 @@ namespace AvaloniaVS.IntelliSense
             _projectName = GetProject(_path)?.Name;
 
             // Register ourselves with the error list.
-            var tableManager = tableManagerProvider.GetTableManager(StandardTables.ErrorsTable);
-            tableManager.AddSource(this,
+            _tableManager = tableManagerProvider.GetTableManager(StandardTables.ErrorsTable);
+            _tableManager.AddSource(this,
                 StandardTableColumnDefinitions.Column,
                 StandardTableColumnDefinitions.DocumentName,
                 StandardTableColumnDefinitions.ErrorSeverity,
@@ -65,7 +67,18 @@ namespace AvaloniaVS.IntelliSense
 
         public void Dispose()
         {
+            // Every tag aggregator that uses this shared tagger disposes it.
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+
+            // The Error List would otherwise keep this tagger and its buffer alive.
             _sink?.RemoveAllEntries();
+            _tableManager.RemoveSource(this);
+            _sink = null;
 
             if (_process != null)
             {
@@ -97,7 +110,13 @@ namespace AvaloniaVS.IntelliSense
             {
                 _sink?.RemoveAllEntries();
             }
-            return null;
+            return new TableSubscription(() =>
+            {
+                if (_sink == sink)
+                {
+                    _sink = null;
+                }
+            });
         }
 
         private TagSpan<IErrorTag> GetErrorTag(NormalizedSnapshotSpanCollection spans)

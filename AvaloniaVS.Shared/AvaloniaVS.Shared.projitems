@@ -76,6 +76,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Navigation\XamlNavigationCommandHandler.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Navigation\XamlCtrlClickMouseProcessor.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\BindingDataTypeTagger.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\TableSubscription.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SuggestedActions\Actions\AddDataTypeSuggestedAction.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\XamlStructureTagger.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\XamlIndentCommandHandler.cs" />

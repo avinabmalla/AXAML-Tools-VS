@@ -29,7 +29,7 @@ namespace AvaloniaVS.IntelliSense
         public void TextViewCreated(IWpfTextView textView)
         {            
             // If the buffer contains Avalonia XAML, register a completion handler on it.
-            if (textView.TextBuffer.Properties.ContainsProperty(typeof(XamlBufferMetadata)))
+            if (textView.TextBuffer.Properties.TryGetProperty(typeof(XamlBufferMetadata), out XamlBufferMetadata metadata))
             {
                 new XamlTextManipulatorRegistrar(textView);
 
@@ -41,12 +41,22 @@ namespace AvaloniaVS.IntelliSense
                 textView.Options.SetOptionValue(DefaultTextViewHostOptions.SourceImageMarginEnabledOptionId, false);
                 textView.Options.SetOptionValue(DefaultTextViewHostOptions.ShowPreviewOptionId, false);
 
-                // Error List entries for this file shouldn't outlive its editor.
+                // Error List entries for this file shouldn't outlive its last editor. The tagger may
+                // be created before or after this, so its provider also checks OpenViewCount.
+                var buffer = textView.TextBuffer;
+                metadata.OpenViewCount++;
+                if (buffer.Properties.TryGetProperty(typeof(BindingDataTypeTagger), out BindingDataTypeTagger existing))
+                {
+                    existing.AddToErrorList();
+                }
+
                 textView.Closed += (_, _) =>
                 {
-                    if (textView.TextBuffer.Properties.TryGetProperty(typeof(BindingDataTypeTagger), out BindingDataTypeTagger tagger))
+                    metadata.OpenViewCount--;
+                    if (metadata.OpenViewCount == 0 &&
+                        buffer.Properties.TryGetProperty(typeof(BindingDataTypeTagger), out BindingDataTypeTagger tagger))
                     {
-                        tagger.Clear();
+                        tagger.RemoveFromErrorList();
                     }
                 };
             }

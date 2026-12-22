@@ -11,6 +11,9 @@ namespace AvaloniaVS.Models
 
         public bool NeedInvalidation { get; set; } = true;
 
+        /// <summary>The number of open document editors showing the buffer.</summary>
+        public int OpenViewCount { get; set; }
+
         /// <summary>
         /// The project's <c>AvaloniaUseCompiledBindingsByDefault</c> (true by default in Avalonia 12),
         /// or null until it has been read.

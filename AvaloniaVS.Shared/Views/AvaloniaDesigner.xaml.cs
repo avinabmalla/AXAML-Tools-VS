@@ -735,6 +735,11 @@ namespace AvaloniaVS.Views
         }
 
         private static Dictionary<string, Task<Metadata>> _metadataCache;
+
+        // Kept in a field on purpose: DTE event objects stop raising events once they're collected.
+        private static BuildEvents _metadataCacheBuildEvents;
+        private static bool _isBuildRunning;
+
         private static readonly MetadataReader _metadataReader = new(new DnlibMetadataProvider());
 
         private static async Task CreateCompletionMetadataAsync(
@@ -749,22 +754,33 @@ namespace AvaloniaVS.Views
                 _metadataCache = new Dictionary<string, Task<Metadata>>();
                 var dte = (DTE)Package.GetGlobalService(typeof(DTE));
 
-                dte.Events.BuildEvents.OnBuildBegin += (s, e) => _metadataCache.Clear();
+                _metadataCacheBuildEvents = dte.Events.BuildEvents;
+                _metadataCacheBuildEvents.OnBuildBegin += (s, e) =>
+                {
+                    _isBuildRunning = true;
+                    _metadataCache.Clear();
+                };
+                _metadataCacheBuildEvents.OnBuildDone += (s, e) => _isBuildRunning = false;
             }
 
             Log.Logger.Information("Started AvaloniaDesigner.CreateCompletionMetadataAsync() for {ExecutablePath}", executablePath);
+
+            Task<Metadata> metadataLoad = null;
 
             try
             {
                 var sw = Stopwatch.StartNew();
 
-                Task<Metadata> metadataLoad;
-
                 if (!_metadataCache.TryGetValue(executablePath, out metadataLoad))
                 {
                     var assemblyProvider = assemblyProviderFunc();
                     metadataLoad = Task.Run(() => _metadataReader.GetForTargetAssembly(assemblyProvider));
-                    _metadataCache[executablePath] = metadataLoad;
+
+                    // Assemblies read during a build may be about to change, so don't keep the result.
+                    if (!_isBuildRunning)
+                    {
+                        _metadataCache[executablePath] = metadataLoad;
+                    }
                 }
 
                 target.CompletionMetadata = await metadataLoad;
@@ -778,6 +794,14 @@ namespace AvaloniaVS.Views
             catch (Exception ex)
             {
                 Log.Logger.Error(ex, "Error creating XAML completion metadata");
+
+                // Don't cache the failure, so the next request tries again.
+                if (metadataLoad != null &&
+                    _metadataCache.TryGetValue(executablePath, out var cached) &&
+                    cached == metadataLoad)
+                {
+                    _metadataCache.Remove(executablePath);
+                }
             }
             finally
             {

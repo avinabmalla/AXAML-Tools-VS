@@ -36,6 +36,11 @@ namespace AvaloniaVS.IntelliSense
 
             var tagger = buffer.Properties.GetOrCreateSingletonProperty(
                 () => new BindingDataTypeTagger(buffer, metadata, _tableManagerProvider));
+            if (metadata.OpenViewCount > 0)
+            {
+                tagger.AddToErrorList();
+            }
+
             return tagger as ITagger<T>;
         }
     }
@@ -56,6 +61,8 @@ namespace AvaloniaVS.IntelliSense
         private readonly ITextBuffer _buffer;
         private readonly XamlBufferMetadata _metadata;
         private readonly string _path;
+        private readonly ITableManager _tableManager;
+        private bool _isInErrorList;
         private ITextSnapshot _analyzedSnapshot;
         private IReadOnlyList<BindingWithoutDataType> _results = Array.Empty<BindingWithoutDataType>();
         private ITableDataSink _sink;
@@ -73,13 +80,7 @@ namespace AvaloniaVS.IntelliSense
                 RaiseTagsChanged(_buffer.CurrentSnapshot);
             };
 
-            tableManagerProvider.GetTableManager(StandardTables.ErrorsTable).AddSource(this,
-                StandardTableColumnDefinitions.ErrorCode,
-                StandardTableColumnDefinitions.ErrorSeverity,
-                StandardTableColumnDefinitions.Text,
-                StandardTableColumnDefinitions.DocumentName,
-                StandardTableColumnDefinitions.Line,
-                StandardTableColumnDefinitions.Column);
+            _tableManager = tableManagerProvider.GetTableManager(StandardTables.ErrorsTable);
         }
 
         public event EventHandler<SnapshotSpanEventArgs> TagsChanged;
@@ -121,11 +122,40 @@ namespace AvaloniaVS.IntelliSense
             return _results;
         }
 
-        /// <summary>Removes this file's entries from the Error List (when its editor closes).</summary>
-        public void Clear()
+        /// <summary>Starts reporting this file's entries to the Error List.</summary>
+        public void AddToErrorList()
         {
+            if (_isInErrorList)
+            {
+                return;
+            }
+
+            _isInErrorList = true;
+            _tableManager.AddSource(this,
+                StandardTableColumnDefinitions.ErrorCode,
+                StandardTableColumnDefinitions.ErrorSeverity,
+                StandardTableColumnDefinitions.Text,
+                StandardTableColumnDefinitions.DocumentName,
+                StandardTableColumnDefinitions.Line,
+                StandardTableColumnDefinitions.Column);
+        }
+
+        /// <summary>
+        /// Removes this file from the Error List (when its last editor closes). The Error List
+        /// would otherwise keep this tagger and its buffer alive.
+        /// </summary>
+        public void RemoveFromErrorList()
+        {
+            if (!_isInErrorList)
+            {
+                return;
+            }
+
+            _isInErrorList = false;
             _publishedSnapshot = null;
             _sink?.RemoveAllEntries();
+            _tableManager.RemoveSource(this);
+            _sink = null;
         }
 
         IDisposable ITableDataSource.Subscribe(ITableDataSink sink)
@@ -133,7 +163,13 @@ namespace AvaloniaVS.IntelliSense
             _sink = sink;
             _publishedSnapshot = null;
             PublishToErrorList(_buffer.CurrentSnapshot);
-            return null;
+            return new TableSubscription(() =>
+            {
+                if (_sink == sink)
+                {
+                    _sink = null;
+                }
+            });
         }
 
         private void Analyze(ITextSnapshot snapshot)
