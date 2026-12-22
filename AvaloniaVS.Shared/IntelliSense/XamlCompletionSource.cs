@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using Avalonia.Ide.CompletionEngine.Navigation;
 using AvaloniaVS.Models;
 using AvaloniaVS.Shared.IntelliSense;
 using Microsoft.CodeAnalysis;
@@ -32,6 +33,7 @@ namespace AvaloniaVS.IntelliSense
                 _buffer.Properties.TryGetProperty("AssemblyName", out string assemblyName);
                 var completions = _engine.CompletionEngine.GetCompletions(metadata.CompletionMetadata, text, pos, assemblyName);
                 AddExistingEventHandlers(completions, pos.Snapshot, pos.Position);
+                completions = AddLiveBindingMembers(completions, pos.Snapshot, pos.Position);
 
                 if (completions?.Completions.Count > 0)
                 {
@@ -134,6 +136,57 @@ namespace AvaloniaVS.IntelliSense
             catch (System.Exception ex)
             {
                 Log.Logger.Debug(ex, "Couldn't list existing event handlers");
+            }
+        }
+
+        /// <summary>
+        /// In a binding path, replaces the members read from the last build with those in the live
+        /// C# code. Keeps the build's list if Roslyn isn't ready or the data type isn't known.
+        /// </summary>
+        private Avalonia.Ide.CompletionEngine.CompletionSet AddLiveBindingMembers(
+            Avalonia.Ide.CompletionEngine.CompletionSet completions, ITextSnapshot snapshot, int position)
+        {
+            try
+            {
+                var document = XamlDocumentCache.Get(snapshot);
+                if (XamlBindingPaths.GetCompletion(document, position) is null ||
+                    Navigation.XamlRoslynContext.TryCreateQuickly(
+                        Navigation.XamlRoslynContext.GetFilePath(_buffer), System.TimeSpan.FromMilliseconds(500)) is not { } context)
+                {
+                    return completions;
+                }
+
+                var binding = XamlBindingPaths.GetCompletion(document, position, typeSource: new Navigation.RoslynXamlTypeSource(context));
+                var type = Navigation.BindableMembers.FollowPath(context.GetType(binding.RootTypeName), binding.Parents);
+                if (type is null)
+                {
+                    return completions;
+                }
+
+                var typed = snapshot.GetText(binding.Start, position - binding.Start);
+                var isCommand = binding.Attribute.LocalName == "Command";
+                var members = Navigation.BindableMembers.GetAll(type)
+                    .Where(m => m.Name.StartsWith(typed, System.StringComparison.OrdinalIgnoreCase) && (isCommand || m.Definition is not IMethodSymbol || m.Origin != null))
+                    .Select(m => new Avalonia.Ide.CompletionEngine.Completion(
+                        m.Name,
+                        m.Name,
+                        $"{m.Type?.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {type.Name}.{m.Name}".Trim(),
+                        Avalonia.Ide.CompletionEngine.CompletionKind.DataProperty,
+                        Priority: 254))
+                    .ToList();
+
+                // At the start of a path there are other choices too, such as Path= and Converter=.
+                if (binding.IsFirstSegment && completions?.StartPosition == binding.Start)
+                {
+                    members.AddRange(completions.Completions.Where(c => c.Kind != Avalonia.Ide.CompletionEngine.CompletionKind.DataProperty));
+                }
+
+                return new Avalonia.Ide.CompletionEngine.CompletionSet { StartPosition = binding.Start, Completions = members };
+            }
+            catch (System.Exception ex)
+            {
+                Log.Logger.Debug(ex, "Couldn't list live binding members");
+                return completions;
             }
         }
 

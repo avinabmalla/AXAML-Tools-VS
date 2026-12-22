@@ -77,6 +77,16 @@
     <Compile Include="$(MSBuildThisFileDirectory)Navigation\XamlCtrlClickMouseProcessor.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\BindingDataTypeTagger.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\TableSubscription.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Navigation\BindableMembers.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Navigation\RoslynXamlTypeSource.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Navigation\BindingMemberGenerator.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Navigation\OpenXamlDocuments.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Navigation\RenameDialog.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Navigation\XamlRenameService.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\BindingPathTagger.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\XamlQuickInfoSource.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\XamlFormatting.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SuggestedActions\Actions\DelegateSuggestedAction.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SuggestedActions\Actions\AddDataTypeSuggestedAction.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\XamlStructureTagger.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IntelliSense\XamlIndentCommandHandler.cs" />

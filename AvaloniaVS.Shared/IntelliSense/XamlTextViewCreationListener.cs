@@ -50,13 +50,27 @@ namespace AvaloniaVS.IntelliSense
                     existing.AddToErrorList();
                 }
 
+                if (buffer.Properties.TryGetProperty(typeof(BindingPathTagger), out BindingPathTagger existingPaths))
+                {
+                    existingPaths.AddToErrorList();
+                }
+
                 textView.Closed += (_, _) =>
                 {
                     metadata.OpenViewCount--;
-                    if (metadata.OpenViewCount == 0 &&
-                        buffer.Properties.TryGetProperty(typeof(BindingDataTypeTagger), out BindingDataTypeTagger tagger))
+                    if (metadata.OpenViewCount > 0)
+                    {
+                        return;
+                    }
+
+                    if (buffer.Properties.TryGetProperty(typeof(BindingDataTypeTagger), out BindingDataTypeTagger tagger))
                     {
                         tagger.RemoveFromErrorList();
+                    }
+
+                    if (buffer.Properties.TryGetProperty(typeof(BindingPathTagger), out BindingPathTagger pathTagger))
+                    {
+                        pathTagger.RemoveFromErrorList();
                     }
                 };
             }

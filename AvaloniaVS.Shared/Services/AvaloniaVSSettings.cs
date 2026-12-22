@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.ComponentModel.Composition;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
+using Avalonia.Ide.CompletionEngine.Navigation;
 using AvaloniaVS.Views;
 using Microsoft.VisualStudio.Settings;
 using Microsoft.VisualStudio.Shell;
@@ -24,6 +25,10 @@ namespace AvaloniaVS.Services
         private string _zoomLevel;
         private string _eventHandlerNamingPattern = Avalonia.Ide.CompletionEngine.Navigation.EventHandlerNaming.DefaultPattern;
         private bool _navigateToGeneratedEventHandler;
+        private XamlAttributeLayout _attributeLayout = XamlAttributeLayout.WrapLongTags;
+        private int _maxLineLength = 120;
+        private bool _sortAttributes;
+        private bool _formatOnSave;
 
         [ImportingConstructor]
         public AvaloniaVSSettings(SVsServiceProvider vsServiceProvider)
@@ -130,6 +135,59 @@ namespace AvaloniaVS.Services
             }
         }
 
+        public XamlAttributeLayout AttributeLayout
+        {
+            get => _attributeLayout;
+            set
+            {
+                if (_attributeLayout != value)
+                {
+                    _attributeLayout = value;
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        public int MaxLineLength
+        {
+            get => _maxLineLength;
+            set
+            {
+                value = Math.Max(40, value);
+                if (_maxLineLength != value)
+                {
+                    _maxLineLength = value;
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        public bool SortAttributes
+        {
+            get => _sortAttributes;
+            set
+            {
+                if (_sortAttributes != value)
+                {
+                    _sortAttributes = value;
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        public bool FormatOnSave
+        {
+            get => _formatOnSave;
+            set
+            {
+                if (_formatOnSave != value)
+                {
+                    _formatOnSave = value;
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
         public event PropertyChangedEventHandler PropertyChanged;
 
         public void Load()
@@ -164,6 +222,10 @@ namespace AvaloniaVS.Services
                     SettingsKey,
                     nameof(NavigateToGeneratedEventHandler),
                     false);
+                AttributeLayout = (XamlAttributeLayout)_settings.GetInt32(SettingsKey, nameof(AttributeLayout), (int)XamlAttributeLayout.WrapLongTags);
+                MaxLineLength = _settings.GetInt32(SettingsKey, nameof(MaxLineLength), 120);
+                SortAttributes = _settings.GetBoolean(SettingsKey, nameof(SortAttributes), false);
+                FormatOnSave = _settings.GetBoolean(SettingsKey, nameof(FormatOnSave), false);
             }
             catch (Exception ex)
             {
@@ -187,6 +249,10 @@ namespace AvaloniaVS.Services
                 _settings.SetString(SettingsKey, nameof(ZoomLevel), ZoomLevel);
                 _settings.SetString(SettingsKey, nameof(EventHandlerNamingPattern), EventHandlerNamingPattern);
                 _settings.SetBoolean(SettingsKey, nameof(NavigateToGeneratedEventHandler), NavigateToGeneratedEventHandler);
+                _settings.SetInt32(SettingsKey, nameof(AttributeLayout), (int)AttributeLayout);
+                _settings.SetInt32(SettingsKey, nameof(MaxLineLength), MaxLineLength);
+                _settings.SetBoolean(SettingsKey, nameof(SortAttributes), SortAttributes);
+                _settings.SetBoolean(SettingsKey, nameof(FormatOnSave), FormatOnSave);
             }
             catch (Exception ex)
             {

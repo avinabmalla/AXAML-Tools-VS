@@ -4,7 +4,9 @@ A community-maintained fork of the MIT-licensed [AvaloniaVS](https://github.com/
 
 What it adds to Visual Studio:
 - XAML previewer for `.axaml` files
-- XAML IntelliSense and error tagging
+- XAML IntelliSense and error tagging, with binding completion and checks against your live C# code
+- Hover info, navigation and rename across C# and XAML
+- XAML formatting
 - Avalonia project templates and snippets
 
 **Targets:** Visual Studio 2022 17.14+ and Visual Studio 2026 (18.x), x64 and Arm64; Avalonia 11.x and 12.x.
@@ -20,6 +22,7 @@ Requirements: Visual Studio 2022 17.14+ or 2026 with the **Visual Studio extensi
 ```powershell
 msbuild AvaloniaVS.sln -restore -p:Configuration=Release
 dotnet test tests/CompletionEngineTests
+dotnet test tests/AvaloniaVS.Tests
 ```
 
 The VSIX ends up at `AvaloniaVS.Vsix/bin/Release/AvaloniaVS.Vsix.vsix`.

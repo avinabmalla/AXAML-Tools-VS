@@ -6,7 +6,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Avalonia.Ide.CompletionEngine;
+using Avalonia.Ide.CompletionEngine.Navigation;
+using AvaloniaVS.IntelliSense;
 using AvaloniaVS.Models;
+using AvaloniaVS.Navigation;
+using AvaloniaVS.Services;
 using AvaloniaVS.Shared.SuggestedActions.Actions;
 using Microsoft.VisualStudio.Language.Intellisense;
 using Microsoft.VisualStudio.Text;
@@ -48,7 +52,7 @@ namespace AvaloniaVS.Shared.SuggestedActions
         public IEnumerable<SuggestedActionSet> GetSuggestedActions(ISuggestedActionCategorySet requestedActionCategories, SnapshotSpan range,
             CancellationToken cancellationToken)
         {
-            var dataTypeActions = GetDataTypeActions(range);
+            var dataTypeActions = GetDataTypeActions(range).Concat(GetMemberActions(range)).ToList();
             var availableSuggestedActions = SuggestedActionsAreAvailable(range);
             if (TryGetWordUnderCaret(out var extent) && (availableSuggestedActions.Item1 || availableSuggestedActions.Item2 || availableSuggestedActions.Item3))
             {
@@ -108,6 +112,54 @@ namespace AvaloniaVS.Shared.SuggestedActions
                 : AddDataTypeSuggestedAction.Create(_textBuffer, binding, inverseNamespace).ToList();
         }
 
+        /// <summary>Fixes for a binding path member that doesn't exist, and Rename.</summary>
+        private IReadOnlyList<ISuggestedAction> GetMemberActions(SnapshotSpan range)
+        {
+            var actions = new List<ISuggestedAction>();
+            if (!_textBuffer.Properties.ContainsProperty(typeof(XamlBufferMetadata)))
+            {
+                return actions;
+            }
+
+            var snapshot = _textBuffer.CurrentSnapshot;
+            var point = range.Snapshot == snapshot ? range.Start : _textView.Caret.Position.BufferPosition;
+
+            if (_textBuffer.Properties.TryGetProperty(typeof(BindingPathTagger), out BindingPathTagger tagger) &&
+                tagger.FindProblem(snapshot, point.Position, out var span) is { } problem)
+            {
+                if (problem.Suggestion != null)
+                {
+                    actions.Add(new DelegateSuggestedAction($"Change to '{problem.Suggestion}'", () =>
+                    {
+                        var current = span.TranslateTo(_textBuffer.CurrentSnapshot, SpanTrackingMode.EdgeExclusive);
+                        if (current.GetText() == problem.MemberName)
+                        {
+                            _textBuffer.Replace(current, problem.Suggestion);
+                        }
+                    }));
+                }
+
+                if (problem.CanCreate)
+                {
+                    actions.Add(new DelegateSuggestedAction($"Create '{problem.MemberName}' in {problem.OwnerTypeName.Split('.').Last()}", () =>
+                        BackgroundWork.Start(
+                            () => BindingMemberGenerator.GenerateAsync(XamlRoslynContext.GetFilePath(_textBuffer), problem, CancellationToken.None),
+                            "AvaloniaVS/CreateBindingMember")));
+                }
+
+                return actions;
+            }
+
+            var target = XamlNavigationService.Classify(_textView, point);
+            if (target?.Kind is XamlNavigationKind.XName or XamlNavigationKind.BindingPath or XamlNavigationKind.EventHandler)
+            {
+                actions.Add(new DelegateSuggestedAction($"Rename '{target.Text}' in C# and XAML…", () =>
+                    BackgroundWork.Start(() => XamlRenameService.RenameFromXamlAsync(_textView, target), "AvaloniaVS/XamlRename")));
+            }
+
+            return actions;
+        }
+
         public Task<bool> HasSuggestedActionsAsync(ISuggestedActionCategorySet requestedActionCategories, SnapshotSpan range, CancellationToken cancellationToken)
         {
             var availableSuggestedActions = SuggestedActionsAreAvailable(range);
@@ -116,7 +168,7 @@ namespace AvaloniaVS.Shared.SuggestedActions
                 return Task.FromResult(true);
             }
 
-            if (GetDataTypeActions(range).Count > 0)
+            if (GetDataTypeActions(range).Count > 0 || GetMemberActions(range).Count > 0)
             {
                 return Task.FromResult(true);
             }

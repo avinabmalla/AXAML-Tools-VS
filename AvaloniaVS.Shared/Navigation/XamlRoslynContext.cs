@@ -64,7 +64,14 @@ namespace AvaloniaVS.Navigation
             }
 
             var workspace = await GetWorkspaceAsync();
-            var project = FindProject(workspace.CurrentSolution, xamlPath);
+            return await CreateAsync(workspace, workspace.CurrentSolution, xamlPath, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>Creates the context for a specific solution snapshot.</summary>
+        public static async Task<XamlRoslynContext> CreateAsync(
+            VisualStudioWorkspace workspace, Solution solution, string xamlPath, CancellationToken cancellationToken)
+        {
+            var project = FindProject(solution, xamlPath);
             if (project is null)
             {
                 return null;
@@ -198,11 +205,16 @@ namespace AvaloniaVS.Navigation
             return null;
         }
 
+        /// <summary>The name <see cref="GetType(string)"/> finds a type by: <c>Namespace.Outer+Inner`1</c>.</summary>
+        public static string GetMetadataName(INamedTypeSymbol type) =>
+            type.ContainingType is { } outer
+                ? GetMetadataName(outer) + "+" + type.MetadataName
+                : type.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() + "." + type.MetadataName : type.MetadataName;
+
         /// <summary>
-        /// Finds a member by name on <paramref name="type"/> or its base types (and, for
-        /// interfaces, the interfaces it extends).
+        /// <paramref name="type"/> and its base types (and, for interfaces, the interfaces it extends).
         /// </summary>
-        public static IEnumerable<ISymbol> FindMembers(ITypeSymbol type, string name)
+        public static IEnumerable<ITypeSymbol> EnumerateHierarchy(ITypeSymbol type)
         {
             var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
             var queue = new Queue<ITypeSymbol>();
@@ -216,15 +228,8 @@ namespace AvaloniaVS.Navigation
                     continue;
                 }
 
-                foreach (var member in current.GetMembers(name))
-                {
-                    yield return member;
-                }
-
-                if (current.BaseType != null)
-                {
-                    queue.Enqueue(current.BaseType);
-                }
+                yield return current;
+                queue.Enqueue(current.BaseType);
 
                 if (current.TypeKind == TypeKind.Interface)
                 {
@@ -235,6 +240,10 @@ namespace AvaloniaVS.Navigation
                 }
             }
         }
+
+        /// <summary>Finds a member by name anywhere in <see cref="EnumerateHierarchy"/>.</summary>
+        public static IEnumerable<ISymbol> FindMembers(ITypeSymbol type, string name) =>
+            EnumerateHierarchy(type).SelectMany(t => t.GetMembers(name));
 
         /// <summary>
         /// Gets the hand-written partial declaration of the code-behind class: the one in

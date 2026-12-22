@@ -77,6 +77,9 @@ namespace AvaloniaVS.IntelliSense
                     Serilog.Log.Logger.Error(ex, "Couldn't set up XAML Go To Definition for this view");
                 }
 
+                textView.Properties.GetOrCreateSingletonProperty(() => new XamlEditingCommandHandler(textView, textViewAdapter));
+                XamlFormatOnSave.EnsureStarted();
+
                 textView.Properties.GetOrCreateSingletonProperty(
                     () => new XamlPasteCommandHandler(
                         _serviceProvider,

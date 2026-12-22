@@ -7,6 +7,7 @@
              xmlns:conv="clr-namespace:AvaloniaVS.Converters"
              xmlns:serilog="clr-namespace:Serilog.Events;assembly=Serilog"
              xmlns:a="clr-namespace:AvaloniaVS"
+             xmlns:nav="clr-namespace:Avalonia.Ide.CompletionEngine.Navigation;assembly=Avalonia.Ide.CompletionEngine"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
     <UserControl.Resources>
@@ -16,6 +17,8 @@
   <StackPanel Margin="20">
     <Grid HorizontalAlignment="Left">
       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="10" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="10" />
         <RowDefinition Height="Auto" />
@@ -75,6 +78,21 @@
       <TextBlock Text="After Creating a Handler:" Grid.Column="0" Grid.Row="10" VerticalAlignment="Top" />
       <CheckBox Grid.Column="2" Grid.Row="10" VerticalAlignment="Center"
                 IsChecked="{Binding NavigateToGeneratedEventHandler, Mode=TwoWay}">Open it in the code editor</CheckBox>
+
+      <TextBlock Text="XAML Formatting:" Grid.Column="0" Grid.Row="12" VerticalAlignment="Top" />
+      <StackPanel Grid.Column="2" Grid.Row="12">
+        <ComboBox VerticalAlignment="Center" ToolTip="How attributes are split over lines"
+                  AutomationProperties.Name="Attribute layout"
+                  ItemsSource="{Binding Source={x:Type nav:XamlAttributeLayout}, Converter={StaticResource EnumValues}}"
+                  SelectedItem="{Binding AttributeLayout, Mode=TwoWay}"/>
+        <DockPanel Margin="0,6,0,0">
+          <TextBlock Text="Wrap tags longer than" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <TextBox Text="{Binding MaxLineLength, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                   AutomationProperties.Name="Wrap tags longer than" />
+        </DockPanel>
+        <CheckBox Margin="0,6,0,0" IsChecked="{Binding SortAttributes, Mode=TwoWay}">Put names and namespaces first</CheckBox>
+        <CheckBox Margin="0,6,0,0" IsChecked="{Binding FormatOnSave, Mode=TwoWay}">Format on save</CheckBox>
+      </StackPanel>
     </Grid>
   </StackPanel>
 </UserControl>

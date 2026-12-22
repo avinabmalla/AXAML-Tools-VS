@@ -12,8 +12,11 @@ public sealed class XamlTypeNameResolver
     private readonly CompletionEngine.MetadataHelper? _helper;
     private readonly Dictionary<string, string> _aliases;
 
-    public XamlTypeNameResolver(string text, CompletionEngine.MetadataHelper? helper)
+    private readonly IXamlTypeSource? _typeSource;
+
+    public XamlTypeNameResolver(string text, CompletionEngine.MetadataHelper? helper, IXamlTypeSource? typeSource = null)
     {
+        _typeSource = typeSource;
         _helper = helper?.Metadata is null ? null : helper;
         _aliases = helper?.Aliases ?? CompletionEngine.GetNamespaceAliases(text);
     }
@@ -56,6 +59,8 @@ public sealed class XamlTypeNameResolver
             {
                 return clrNamespace.Length == 0 ? local : clrNamespace + "." + local;
             }
+
+            return _typeSource?.ResolveType(ns, local);
         }
 
         return null;

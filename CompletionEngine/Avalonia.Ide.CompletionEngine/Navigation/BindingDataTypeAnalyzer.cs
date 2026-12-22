@@ -103,7 +103,7 @@ public static class BindingDataTypeAnalyzer
         return false;
     }
 
-    private static IEnumerable<MarkupExtensionSyntax> EnumerateBindings(MarkupExtensionSyntax markup)
+    internal static IEnumerable<MarkupExtensionSyntax> EnumerateBindings(MarkupExtensionSyntax markup)
     {
         if (markup.LocalName is "Binding" or "CompiledBinding")
         {

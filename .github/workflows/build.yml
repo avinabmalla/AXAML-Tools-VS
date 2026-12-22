@@ -23,6 +23,9 @@ jobs:
       - name: Test completion engine (Avalonia 11)
         run: dotnet test tests/CompletionEngineTests/CompletionEngineTests.csproj -c Release -p:AvaloniaVersion=11.3.0 --logger trx
 
+      - name: Test C# features
+        run: dotnet test tests/AvaloniaVS.Tests/AvaloniaVS.Tests.csproj -c Release --logger trx
+
       - uses: microsoft/setup-msbuild@v2
         with:
           vs-prerelease: true

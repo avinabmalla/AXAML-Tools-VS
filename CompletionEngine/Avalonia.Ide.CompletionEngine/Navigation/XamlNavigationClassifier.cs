@@ -34,7 +34,8 @@ public static class XamlNavigationClassifier
         Classify(XamlDocument.Parse(text), position, helper);
 
     /// <inheritdoc cref="Classify(string, int, CompletionEngine.MetadataHelper?)"/>
-    public static XamlNavigationTarget? Classify(XamlDocument document, int position, CompletionEngine.MetadataHelper? helper = null)
+    /// <param name="typeSource">Resolves what <paramref name="helper"/> can't, from the live compilation.</param>
+    public static XamlNavigationTarget? Classify(XamlDocument document, int position, CompletionEngine.MetadataHelper? helper = null, IXamlTypeSource? typeSource = null)
     {
         var text = document.Text;
         var elements = document.Elements;
@@ -44,10 +45,10 @@ public static class XamlNavigationClassifier
             return null;
         }
 
-        var resolver = new XamlTypeNameResolver(text, helper);
+        var resolver = new XamlTypeNameResolver(text, helper, typeSource);
         var root = XamlScanner.GetRoot(elements);
         var xClass = root?.GetXamlDirective("Class")?.Value;
-        var context = new Context(text, elements, element, resolver, helper, xClass);
+        var context = new Context(text, elements, element, resolver, helper, typeSource, xClass);
 
         if (position >= element.NameStart && position <= element.NameEnd)
         {
@@ -153,7 +154,7 @@ public static class XamlNavigationClassifier
         if (trimmed.StartsWith("{", StringComparison.Ordinal) && !trimmed.StartsWith("{}", StringComparison.Ordinal))
         {
             var markup = MarkupExtensionSyntax.Parse(c.Text, valueOffset, attribute.ValueEnd);
-            return markup is null ? null : ClassifyMarkup(c, markup.FindInnermost(position), position);
+            return markup is null ? null : ClassifyMarkup(c, attribute, markup.FindInnermost(position), position);
         }
 
         if (IsXamlDirective(c, attribute.Name, "Class"))
@@ -177,6 +178,14 @@ public static class XamlNavigationClassifier
         if (s_typeValuedAttributes.Contains(attribute.Name) || IsXamlDirective(c, attribute.Name, "DataType"))
         {
             return TypeTarget(c, trimmed, valueOffset);
+        }
+
+        // <Binding Path="Name" /> inside a MultiBinding.
+        if (attribute.Name == "Path" && c.Element.LocalName is ("Binding" or "CompiledBinding" or "ReflectionBinding"))
+        {
+            var hasSource = c.Element.GetAttribute("Source", "ElementName", "RelativeSource") != null;
+            return ClassifyPath(c, trimmed, valueOffset, position, hasSource ? null : FindDataTypeInScope(c.Element),
+                XamlBindingPaths.FindCertainDataType(c.Element, attribute) is null);
         }
 
         if (attribute.Name == "Source" && s_uriValuedTags.Contains(c.Element.LocalName))
@@ -204,14 +213,14 @@ public static class XamlNavigationClassifier
         return null;
     }
 
-    private static XamlNavigationTarget? ClassifyMarkup(Context c, MarkupExtensionSyntax markup, int position)
+    private static XamlNavigationTarget? ClassifyMarkup(Context c, XamlAttribute attribute, MarkupExtensionSyntax markup, int position)
     {
         switch (markup.LocalName)
         {
             case "Binding":
             case "CompiledBinding":
             case "ReflectionBinding":
-                return ClassifyBinding(c, markup, position);
+                return ClassifyBinding(c, attribute, markup, position);
 
             case "StaticResource":
             case "DynamicResource":
@@ -233,6 +242,12 @@ public static class XamlNavigationClassifier
                 {
                     var type = markup.Positional(0) ?? markup.Named("TypeName");
                     return type is not null && Contains(type, position) ? TypeTarget(c, type.Value, type.ValueStart) : null;
+                }
+
+            case "Reference":
+                {
+                    var name = markup.Positional(0) ?? markup.Named("Name");
+                    return name is { Nested: null, Value.Length: > 0 } && Contains(name, position) ? NameTarget(c, name.Value, name.ValueStart) : null;
                 }
 
             case "Static":
@@ -270,7 +285,7 @@ public static class XamlNavigationClassifier
         }
     }
 
-    private static XamlNavigationTarget? ClassifyBinding(Context c, MarkupExtensionSyntax markup, int position)
+    private static XamlNavigationTarget? ClassifyBinding(Context c, XamlAttribute attribute, MarkupExtensionSyntax markup, int position)
     {
         // An explicit DataType= wins over x:DataType in scope.
         var explicitDataType = markup.Named("DataType");
@@ -279,13 +294,31 @@ public static class XamlNavigationClassifier
             return TypeTarget(c, explicitDataType.Value, explicitDataType.ValueStart);
         }
 
+        var source = markup.Named("ElementName");
+        if (source is { Nested: null, Value.Length: > 0 } && Contains(source, position))
+        {
+            return NameTarget(c, source.Value, source.ValueStart);
+        }
+
         var path = markup.Positional(0) ?? markup.Named("Path");
         if (path is null || path.Nested != null || !Contains(path, position))
         {
             return null;
         }
 
-        var segments = SplitPath(path.Value, path.ValueStart);
+        // ElementName sets the starting type; other sources make it unknown.
+        var startType = source is { Nested: null }
+            ? c.Elements.FirstOrDefault(e => e.ElementName == source.Value)?.Name
+            : markup.Named("Source") != null || markup.Named("RelativeSource") != null
+                ? null
+                : explicitDataType?.Value ?? FindDataTypeInScope(c.Element);
+        var isUncertain = explicitDataType is null && source is null && XamlBindingPaths.FindCertainDataType(c.Element, attribute) is null;
+        return ClassifyPath(c, path.Value, path.ValueStart, position, startType, isUncertain);
+    }
+
+    private static XamlNavigationTarget? ClassifyPath(Context c, string path, int pathStart, int position, string? startType, bool isStartUncertain)
+    {
+        var segments = XamlBindingPaths.SplitPath(path, pathStart);
         if (segments.Count == 0)
         {
             return null;
@@ -307,11 +340,7 @@ public static class XamlNavigationClassifier
             var elementName = first.Name.Substring(1);
             if (index == 0)
             {
-                return new XamlNavigationTarget(XamlNavigationKind.XName, first.Start + 1, elementName.Length, elementName)
-                {
-                    MemberName = elementName,
-                    XClassName = c.XClass,
-                };
+                return NameTarget(c, elementName, first.Start + 1);
             }
 
             rootXamlType = c.Elements.FirstOrDefault(e => e.ElementName == elementName)?.Name;
@@ -340,7 +369,7 @@ public static class XamlNavigationClassifier
         }
         else
         {
-            rootXamlType = explicitDataType?.Value ?? FindDataTypeInScope(c.Element);
+            rootXamlType = startType;
         }
 
         var names = segments.Skip(skip).Select(s => s.Name).ToList();
@@ -350,8 +379,10 @@ public static class XamlNavigationClassifier
         {
             MemberName = segment.Name,
             PathSegments = names,
+            PathSuffixes = segments.Skip(skip).Select(s => s.Suffix).ToList(),
             PathIndex = index - skip,
             XamlDataTypeName = rootXamlType,
+            IsDataTypeUncertain = skip == 0 && isStartUncertain,
             DataTypeName = c.Resolver.Resolve(rootXamlType),
             XClassName = c.XClass,
         };
@@ -405,68 +436,12 @@ public static class XamlNavigationClassifier
         };
     }
 
-    private readonly record struct PathSegment(string Name, int Start);
-
-    /// <summary>
-    /// Splits a binding path into member segments, dropping negation (<c>!</c>), casts
-    /// (<c>(vm:Foo)</c>) and indexers (<c>[0]</c>).
-    /// </summary>
-    private static List<PathSegment> SplitPath(string path, int offset)
-    {
-        var result = new List<PathSegment>();
-        var i = 0;
-
-        while (i < path.Length)
+    private static XamlNavigationTarget NameTarget(Context c, string name, int start) =>
+        new(XamlNavigationKind.XName, start, name.Length, name)
         {
-            while (i < path.Length && (path[i] == '!' || char.IsWhiteSpace(path[i])))
-            {
-                i++;
-            }
-
-            // Skip a cast or attached-property segment in parentheses.
-            if (i < path.Length && path[i] == '(')
-            {
-                var close = path.IndexOf(')', i);
-                i = close < 0 ? path.Length : close + 1;
-                continue;
-            }
-
-            var start = i;
-            var bracketDepth = 0;
-            while (i < path.Length && (bracketDepth > 0 || path[i] != '.'))
-            {
-                if (path[i] == '[')
-                {
-                    bracketDepth++;
-                }
-                else if (path[i] == ']')
-                {
-                    bracketDepth--;
-                }
-
-                i++;
-            }
-
-            var raw = path.Substring(start, i - start);
-
-            // Keep $parent[...] whole; strip indexers from member names.
-            var name = raw.StartsWith("$", StringComparison.Ordinal) ? raw : StripIndexer(raw);
-            if (name.Length > 0)
-            {
-                result.Add(new PathSegment(name.Trim(), offset + start));
-            }
-
-            i++; // past '.'
-        }
-
-        return result;
-    }
-
-    private static string StripIndexer(string segment)
-    {
-        var bracket = segment.IndexOf('[');
-        return bracket >= 0 ? segment.Substring(0, bracket) : segment;
-    }
+            MemberName = name,
+            XClassName = c.XClass,
+        };
 
     private static bool Contains(MarkupArgument argument, int position) =>
         position >= argument.ValueStart && position <= argument.ValueEnd;
@@ -509,12 +484,13 @@ public static class XamlNavigationClassifier
 
     private sealed class Context
     {
-        public Context(string text, IReadOnlyList<XamlElement> elements, XamlElement element, XamlTypeNameResolver resolver, CompletionEngine.MetadataHelper? helper, string? xClass)
+        public Context(string text, IReadOnlyList<XamlElement> elements, XamlElement element, XamlTypeNameResolver resolver, CompletionEngine.MetadataHelper? helper, IXamlTypeSource? typeSource, string? xClass)
         {
             Text = text;
             Elements = elements;
             Element = element;
             Resolver = resolver;
+            TypeSource = typeSource;
             Helper = helper?.Metadata is null ? null : helper;
             XClass = string.IsNullOrWhiteSpace(xClass) ? null : xClass!.Trim();
         }
@@ -528,6 +504,8 @@ public static class XamlNavigationClassifier
         public XamlTypeNameResolver Resolver { get; }
 
         public CompletionEngine.MetadataHelper? Helper { get; }
+
+        public IXamlTypeSource? TypeSource { get; }
 
         public string? XClass { get; }
 
@@ -551,13 +529,22 @@ public static class XamlNavigationClassifier
             eventName = attributeName;
             isAttached = false;
 
-            if (Helper is null || Element.IsPropertyElement)
+            if ((Helper is null && TypeSource is null) || Element.IsPropertyElement)
             {
                 return false;
             }
 
             var colon = attributeName.IndexOf(':');
             var dot = attributeName.IndexOf('.', colon + 1);
+
+            if (Helper is null)
+            {
+                isAttached = dot > 0;
+                eventName = attributeName.Substring(dot + 1);
+                var onType = Resolver.Resolve(isAttached ? attributeName.Substring(0, dot) : Element.Name);
+                ownerType = onType is null ? null : TypeSource!.FindEventOwner(onType, eventName, isAttached);
+                return ownerType != null;
+            }
 
             if (dot > 0)
             {

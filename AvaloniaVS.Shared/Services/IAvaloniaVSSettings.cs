@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Windows.Controls;
+using Avalonia.Ide.CompletionEngine.Navigation;
 using AvaloniaVS.Views;
 using Serilog.Events;
 
@@ -18,6 +19,19 @@ namespace AvaloniaVS.Services
 
         /// <summary>Open a newly generated event handler in the C# editor.</summary>
         bool NavigateToGeneratedEventHandler { get; set; }
+
+        /// <summary>How formatting lays out the attributes of a start tag.</summary>
+        XamlAttributeLayout AttributeLayout { get; set; }
+
+        /// <summary>The length above which formatting wraps a tag's attributes.</summary>
+        int MaxLineLength { get; set; }
+
+        /// <summary>Whether formatting moves names, namespaces and attached properties first.</summary>
+        bool SortAttributes { get; set; }
+
+        /// <summary>Format Avalonia XAML files when they're saved.</summary>
+        bool FormatOnSave { get; set; }
+
         void Save();
         void Load();
     }

@@ -80,12 +80,22 @@ public sealed class XamlNavigationTarget
     /// <summary>BindingPath: all segments, the index of the one under the caret, and the type the path starts from.</summary>
     public IReadOnlyList<string> PathSegments { get; init; } = Array.Empty<string>();
 
+    /// <summary>BindingPath: what follows each segment's name (indexers, <c>^</c>), parallel to <see cref="PathSegments"/>.</summary>
+    public IReadOnlyList<string> PathSuffixes { get; init; } = Array.Empty<string>();
+
     public int PathIndex { get; init; }
 
     public string? DataTypeName { get; init; }
 
     /// <summary>BindingPath: the <c>x:DataType</c> as written (for messages when it can't be resolved).</summary>
     public string? XamlDataTypeName { get; init; }
+
+    /// <summary>
+    /// BindingPath: true when <see cref="DataTypeName"/> is the nearest declared type, but Avalonia
+    /// infers another one here (an item template without a data type, for example). Good enough to
+    /// navigate by, not to edit by.
+    /// </summary>
+    public bool IsDataTypeUncertain { get; init; }
 
     /// <summary>Uri: the value as written.</summary>
     public string? Uri { get; init; }
