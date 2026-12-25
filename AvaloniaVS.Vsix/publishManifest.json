@@ -2,10 +2,10 @@
     "$schema": "http://json.schemastore.org/vsix-publish",
     "categories": [ "build", "coding" ],
     "identity": {
-        "internalName": "AxamlTools"
+        "internalName": "axaml-vs"
     },
     "overview": "overview.md",
-    "publisher": "REPLACE_WITH_YOUR_MARKETPLACE_PUBLISHER_ID",
-    "qna": true,
-    "repo": "REPLACE_WITH_YOUR_REPO_URL"
+    "publisher": "AvinabMalla",
+    "qna": false,
+    "repo": "https://github.com/avinabmalla/AXAML-Tools-VS"
 }
